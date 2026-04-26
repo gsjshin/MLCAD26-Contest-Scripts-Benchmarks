@@ -1,4 +1,4 @@
 [submodule "OpenROAD"]
 	path = OpenROAD
-	url = https://github.com/taizun-jj202/OpenROAD.git
+	url = https://github.com/gsjshin/OpenROAD.git
 	branch = MLCAD26
