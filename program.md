@@ -1,0 +1,249 @@
+# MLCAD26 Contest Agent Program
+
+This file is the operating program for an autonomous agent working in this
+repository. The goal is to discover and keep OpenROAD timing-optimization
+changes that maximize the MLCAD26 contest score.
+
+Read `AGENTS.md`, `README.md`, and `docs/` before making changes. Follow the
+repository-specific scoring and validity rules, not generic ML training
+templates.
+
+## Goal
+
+Win the contest by producing the highest valid score on the public benchmarks
+and by avoiding changes that overfit one design while harming the others.
+
+The metric to maximize is `Sfinal` from `evaluation/compute_score.py`:
+
+```text
+Sfinal = SPPA - PERC - R - Davg - Poverflow
+```
+
+Higher is better. A candidate is not useful if it improves timing but fails
+validity, creates routing overflow, causes large displacement, or only wins by
+modifying the evaluation harness.
+
+## In-Scope Files
+
+Allowed primary targets:
+
+- `OpenROAD/src/rsz/` and closely related OpenROAD timing optimization code.
+- Small helper scripts under contestant-created working directories, if needed.
+- `evaluation/<design>/design_setup.tcl` only when pointing evaluation at a
+  contestant-generated DEF/netlist.
+
+Do not modify:
+
+- `benchmarks/`
+- `asap7/`
+- `evaluation/compute_score.py`
+- `evaluation/parse_log.py`
+- `evaluation/validity_check/`
+- baseline metrics, baseline `node.csv`, or baseline `nets.csv`
+
+If a candidate requires changing the score script, parser, technology files, or
+benchmark inputs, discard the idea. The contest score must come from a real
+optimization result, not from changing the judge.
+
+## Setup
+
+Work on a dedicated experiment branch, for example:
+
+```bash
+git checkout -b contest/mlcad26-<tag>
+```
+
+Initialize an untracked result log:
+
+```text
+commit	candidate	designs_run	avg_sfinal	min_sfinal	best_design	worst_design	validity	status	description
+```
+
+Use a tab-separated file such as `contest_results.tsv`. Do not commit the result
+log unless the user explicitly asks.
+
+Before the first candidate, confirm that OpenROAD exists at:
+
+```text
+OpenROAD/build/bin/openroad
+```
+
+If it does not exist, build OpenROAD before running evaluations.
+
+## Evaluation Commands
+
+Run evaluations from `evaluation/`:
+
+```bash
+cd /root/MLCAD26-Contest-Scripts-Benchmarks/evaluation
+source eval.sh <design>
+```
+
+Public designs:
+
+```text
+aes_cipher_top
+jpeg_encoder
+nvdla_p
+ariane
+nvdla_c
+```
+
+Each run writes:
+
+- `<design>_evaluation/evaluation.log`
+- `<design>_evaluation/metrics.csv`
+- `<design>_evaluation/node.csv`
+- `<design>_evaluation/nets.csv`
+- `<design>_evaluation/score.txt`
+
+Read `score.txt` first. Then inspect `metrics.csv` and `evaluation.log` when the
+score is surprising or a run fails.
+
+For an explicit validity check after evaluation:
+
+```bash
+cd /root/MLCAD26-Contest-Scripts-Benchmarks/evaluation/validity_check
+python3 def_validity_check.py \
+  --pre_opt ../../benchmarks/<design> \
+  --post_opt ../<design>_evaluation
+```
+
+## Candidate Loop
+
+Loop until manually stopped:
+
+1. Inspect current git state and the best recorded candidate.
+2. Choose exactly one new algorithmic idea.
+3. Implement the smallest code change that tests that idea.
+4. Build OpenROAD.
+5. Run a fast sanity evaluation on `aes_cipher_top` or `jpeg_encoder`.
+6. If sanity passes, run all five public designs.
+7. Record every result in `contest_results.tsv`.
+8. Keep the candidate only if it improves the score profile without invalidating
+   the result.
+9. Discard or revert candidates that fail, regress broadly, or depend on
+   evaluation-harness changes.
+
+Do not combine multiple unrelated ideas in one candidate. If a run improves, the
+next candidate should build on the best kept commit. If it regresses, return to
+the prior best before trying a different idea.
+
+## Keep and Discard Rules
+
+Keep a candidate when all are true:
+
+- The result is valid for every evaluated design.
+- `max_gr_overflow` and `total_gr_overflow` remain zero.
+- No benchmark, ASAP7, parser, scorer, or validity checker file was modified.
+- The multi-design score profile improves versus the current best, or a targeted
+  design improves without unacceptable regressions elsewhere.
+
+Prefer candidates that:
+
+- Improve TNS and WNS on `ariane` and `nvdla_c`, where baseline timing and slew
+  penalties are significant.
+- Preserve zero electrical violations on `aes_cipher_top`, `jpeg_encoder`, and
+  `nvdla_p`.
+- Reduce power without trading away more timing score than it gains.
+- Keep runtime close to baseline.
+- Minimize `Davg`; placement movement is directly subtracted from score.
+
+Discard a candidate when any are true:
+
+- It fails to build and the fix is not a trivial typo or local integration issue.
+- Evaluation crashes or produces incomplete metrics.
+- Validity check fails.
+- Routing overflow becomes nonzero.
+- `Davg` dominates the timing/power gain.
+- It improves one small design while materially hurting larger designs.
+- It changes the judge instead of the optimization.
+
+## Failure Handling
+
+Build failure:
+
+- Read the compiler error.
+- Fix only the candidate code.
+- Rebuild once or twice if the issue is mechanical.
+- If the idea requires invasive unrelated changes, discard it.
+
+Evaluation failure:
+
+- Inspect the tail of `<design>_evaluation/evaluation.log`.
+- Check for missing DEF/netlist paths, placement legality failure, route failure,
+  or missing `node.csv`/`nets.csv`.
+- If the failure is caused by the candidate algorithm, discard or simplify it.
+
+Score regression:
+
+- Read the score breakdown: `SPPA`, `PERC`, `R`, `Davg`, and `Poverflow`.
+- Identify the dominant penalty before proposing the next candidate.
+- Do not keep a regression just because one submetric improved.
+
+## Design Strategy
+
+Use the smaller designs for quick compile/evaluation sanity, but optimize for
+the full benchmark set.
+
+- `aes_cipher_top`: small and fast; good for catching obvious breakage.
+- `jpeg_encoder`: medium, fast enough for early signal.
+- `nvdla_p`: timing-sensitive with low power; avoid runtime and overflow
+  regressions.
+- `ariane`: large TNS and slew opportunity; high-impact target.
+- `nvdla_c`: largest design; important for robustness and runtime discipline.
+
+Good candidate families include:
+
+- Design-aware gate sizing thresholds.
+- More selective buffering or repair moves.
+- Slew-focused repair for designs with existing slew penalty.
+- Power recovery after timing repair.
+- Runtime-aware pruning of low-value repair attempts.
+- Physical-awareness that improves timing without moving many cells.
+
+Avoid broad refactors unless a narrow experiment has shown the direction is
+worth pursuing.
+
+## Result Logging
+
+For each candidate, save a concise description:
+
+```text
+commit	candidate	designs_run	avg_sfinal	min_sfinal	best_design	worst_design	validity	status	description
+```
+
+Status values:
+
+- `keep`: candidate becomes the new best.
+- `discard`: candidate ran but did not improve enough.
+- `crash`: build or evaluation failed.
+
+The description should say what changed and why it was tried. Keep it short and
+specific, for example:
+
+```text
+limit repair_timing buffer insertion to worst negative slack endpoints
+```
+
+Keep detailed logs under a candidate result directory when useful, but the TSV
+must be enough to reconstruct the experiment history.
+
+## Baseline Sanity References
+
+Existing sample scores in this repository include:
+
+- `aes_cipher_top`: `Sfinal` around `1.0566`
+- `ariane`: `Sfinal` around `-0.5144`
+
+These are sanity references, not guaranteed universal baselines. Always compare
+against the current best result produced in the active experiment branch.
+
+## Operating Principles
+
+- Make one surgical change per candidate.
+- Prefer simple changes that are easy to explain and revert.
+- Never hide uncertainty in the result; record crashes and regressions.
+- Optimize the actual contest score, not only WNS or TNS.
+- Treat validity, routing cleanliness, and evaluation integrity as hard gates.
+- Continue iterating until manually stopped.

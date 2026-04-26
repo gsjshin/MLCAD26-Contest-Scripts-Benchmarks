@@ -1,0 +1,24 @@
+===== INPUT PATHS =====
+contest_metrics    : ariane_evaluation/metrics.csv
+baseline_metrics   : /root/MLCAD26-Contest-Scripts-Benchmarks/benchmarks/ariane/metrics.csv
+contest_post_opt   : ariane_evaluation
+baseline_post_opt  : /root/MLCAD26-Contest-Scripts-Benchmarks/benchmarks/ariane
+=======================
+===== SCORE BREAKDOWN =====
+TNS_norm          : -0.5506677078337251
+DPOWER_norm       : 0.0031245117950320263
+LPOWER_norm       : 0.0
+SPPA              : -0.5475431960386931
+SLEW_norm         : 1.0130452507134327
+CAP_norm          : 0.0
+FANOUT_norm       : 0.0
+PERC              : 1.0130452507134327
+Rtool             : -1.0
+Rflow             : -0.046153846153846156
+R                 : -1.0461538461538462
+Davg              : 0.0
+Pmax              : 0.0
+Ptotal            : 0.0
+Poverflow         : 0.0
+Sfinal            : -0.5144346005982794
+===========================

@@ -1,0 +1,24 @@
+===== INPUT PATHS =====
+contest_metrics    : aes_cipher_top_evaluation/metrics.csv
+baseline_metrics   : /root/MLCAD26-Contest-Scripts-Benchmarks/benchmarks/aes_cipher_top/metrics.csv
+contest_post_opt   : aes_cipher_top_evaluation
+baseline_post_opt  : /root/MLCAD26-Contest-Scripts-Benchmarks/benchmarks/aes_cipher_top
+=======================
+===== SCORE BREAKDOWN =====
+TNS_norm          : -0.028938906752411675
+DPOWER_norm       : 0.01387600986053141
+LPOWER_norm       : 0.07165109034267912
+SPPA              : 0.05658819345079886
+SLEW_norm         : 0.0
+CAP_norm          : 0.0
+FANOUT_norm       : 0.0
+PERC              : 0.0
+Rtool             : -1.0
+Rflow             : 0.0
+R                 : -1.0
+Davg              : 0.0
+Pmax              : 0.0
+Ptotal            : 0.0
+Poverflow         : 0.0
+Sfinal            : 1.0565881934507988
+===========================

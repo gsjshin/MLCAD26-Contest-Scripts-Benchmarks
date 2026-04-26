@@ -11,6 +11,7 @@ set design_setup_file "${design_name}/design_setup.tcl"
 set start [clock seconds]
 source $lib_setup_file
 source $design_setup_file
+source ${proj_dir}/validity_check/OpenROAD_utils.tcl
 
 # ================== helpers ==================
 
@@ -91,6 +92,10 @@ report_design_area
 estimate_parasitics -global_routing
 
 set end [clock seconds]
+
+# Dump final placement/connectivity files required by validity_check and
+# compute_score.py displacement scoring.
+write_node_and_net_files "${folder}/node.csv" "${folder}/nets.csv"
 
 # ================== (4) evaluation metrics (OpenSTA + OpenROAD) ==================
 set TOTAL_INSTS [llength [get_cells *]]
