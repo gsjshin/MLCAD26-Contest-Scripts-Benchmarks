@@ -69,6 +69,18 @@ Do not hardcode public benchmark names as the strategy. A branch like
 benchmarks. A branch like "if the design has large TNS magnitude and many slew
 violations, run a more aggressive slew-first repair policy" is acceptable.
 
+Use contestant-owned run directories such as `contest_runs/` only as prototype
+and evidence-gathering space. They can generate DEF/netlist candidates, compare
+repair sequences, and summarize results, but they are not the preferred final
+solution path. Any policy that appears useful there should be moved into
+OpenROAD behavior, or the final submission path must explicitly run the same
+candidate-generation flow for every benchmark, including hidden ones.
+
+Do not claim a candidate is better just because a pre-generated public-design
+DEF/netlist scores well locally. First confirm that the judge-visible flow would
+produce the same result without manual `design_setup.tcl` rewiring, scorer
+changes, or benchmark-specific artifacts.
+
 ## Setup
 
 Work on a dedicated experiment branch, for example:
@@ -213,6 +225,15 @@ Score regression:
 - Identify the dominant penalty before proposing the next candidate.
 - Do not keep a regression just because one submetric improved.
 
+Score artifact:
+
+- Treat suspicious score improvements as invalid until explained.
+- If `tool_runtime`, `flow_runtime`, placement legality, or any required metric
+  is missing or parsed as an impossible value, fix the evaluation setup before
+  comparing candidates.
+- Do not count runtime rewards caused by missing or malformed metrics as real
+  optimization gains.
+
 ## Design Strategy
 
 Use the smaller designs for quick compile/evaluation sanity, but optimize for
@@ -244,6 +265,9 @@ Candidate types:
   narrow idea.
 - Adaptive candidates: a policy layer or meta-heuristic that chooses thresholds,
   pass order, repair aggressiveness, or pruning rules from design metrics.
+- Prototype candidates: external Tcl or script-driven experiments under
+  `contest_runs/` used to learn whether a policy is promising. These are
+  disposable unless the same behavior is integrated into the judge-visible flow.
 
 Avoid broad refactors unless a narrow experiment has shown the direction is
 worth pursuing. A useful adaptive candidate should still be explainable and
