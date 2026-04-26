@@ -9,6 +9,11 @@ value directly. This restores the scorer after the upstream validity-check
 refactor; do not otherwise modify the judge, parser, validity checker,
 technology files, or benchmarks.
 
+This compatibility repair is the only allowed exception to the scorer-modify
+ban, and it must not be used to change score semantics. Any candidate whose
+score depends on another change to the judge, parser, validity checker,
+technology files, or benchmark inputs is invalid.
+
 This file is the operating program for an autonomous agent working in this
 repository. The goal is to discover and keep adaptive timing-optimization
 strategies that maximize the MLCAD26 contest score while remaining valid on
@@ -35,6 +40,11 @@ Sfinal = SPPA - PERC - R - Davg - Poverflow
 Higher is better. A candidate is not useful if it improves timing but fails
 validity, creates routing overflow, causes large displacement, or only wins by
 modifying the evaluation harness.
+
+Optimize the whole score profile, not a single public-design headline number.
+Use `avg_sfinal` to compare broad progress, `min_sfinal` to catch weak designs,
+and validity, overflow, runtime, displacement, and artifact risk as hard
+decision signals. WNS and TNS are diagnostics; `Sfinal` is the objective.
 
 ## In-Scope Files
 
@@ -106,6 +116,38 @@ OpenROAD/build/bin/openroad
 
 If it does not exist, build OpenROAD before running evaluations.
 
+## Algorithm Discovery Operating Model
+
+Use the sample algorithm-discovery flow as an operating loop, but specialize it
+for this contest:
+
+1. Read the current state: git branch, code diff, result log, and best known
+   candidate.
+2. Pick one falsifiable hypothesis about a contest-relevant algorithmic change.
+3. Implement the smallest OpenROAD or contestant-owned prototype change that can
+   test that hypothesis.
+4. Build OpenROAD.
+5. Run a fast sanity evaluation.
+6. Run the full public benchmark set only after the sanity run is complete.
+7. Run explicit validity checks for every evaluated design.
+8. Record the score breakdown and dominant penalties.
+9. Keep, discard, or mark the result as an artifact.
+10. Feed that concise result back into the next iteration.
+
+The minimum source of truth is `contest_results.tsv`. Additional feedback files
+are encouraged when automation is added:
+
+- `results/best.txt`: current best candidate, commit, score profile, and reason.
+- `results/history.csv`: one row per candidate/design with score and key
+  penalties.
+- `results/<candidate>/summary.txt`: what changed, why it was tried, and why it
+  was kept or discarded.
+
+Helper scripts such as `run_agent.sh`, `run_single_iteration.sh`,
+`buildOpenROAD.sh`, and `evaluate_new_solution.sh` may be added under
+contestant-owned directories later, but they are not a substitute for the
+validity and score checks in this file.
+
 ## Evaluation Commands
 
 Run evaluations from `evaluation/`:
@@ -170,6 +212,44 @@ Do not combine multiple unrelated ideas in one candidate. If a run improves, the
 next candidate should build on the best kept commit. If it regresses, return to
 the prior best before trying a different idea.
 
+Before editing code, write the candidate hypothesis in one sentence:
+
+```text
+candidate_id: if <measured design condition>, then <specific algorithm change>
+should improve <score driver> without increasing <main risk>.
+```
+
+Examples:
+
+- If a large design has low TNS but many slew violations, a limited
+  slew-focused repair pass should reduce `PERC` without increasing `Davg`.
+- If a design has high TNS and zero electrical violations, a more aggressive
+  timing repair threshold should improve `SPPA` without creating overflow.
+- If a timing repair pass spends too long on low-value endpoints, pruning those
+  attempts should reduce runtime without hurting TNS.
+
+Avoid candidates that cannot be falsified by one sanity run plus a full
+five-design run.
+
+## Candidate Selection Discipline
+
+Start every new candidate from the current best kept commit, unless the result
+log explicitly says a different baseline is being tested. Do not stack a new
+idea on top of a discarded or artifact candidate.
+
+Choose candidates by reading the current worst design and dominant penalty first:
+
+- Low `SPPA`: improve timing or power.
+- High `PERC`: reduce slew, capacitance, or fanout violations.
+- High `R`: reduce tool or flow runtime.
+- High `Davg`: make optimization more physically conservative.
+- Nonzero `Poverflow`: discard or add congestion-aware restraint before trying
+  to improve timing further.
+
+Public benchmark names must not define the policy. Public benchmark behavior may
+suggest feature thresholds, but the final rule must be based on measured design
+properties that can apply to hidden benchmarks.
+
 ## Keep and Discard Rules
 
 Keep a candidate when all are true:
@@ -177,8 +257,12 @@ Keep a candidate when all are true:
 - The result is valid for every evaluated design.
 - `max_gr_overflow` and `total_gr_overflow` remain zero.
 - No benchmark, ASAP7, parser, scorer, or validity checker file was modified.
+- The improvement is reproducible through the judge-visible flow, not only a
+  manually rewired public-design DEF or netlist.
 - The multi-design score profile improves versus the current best, or a targeted
   design improves without unacceptable regressions elsewhere.
+- The worst-design score does not regress enough to make hidden-benchmark
+  robustness worse.
 
 Prefer candidates that:
 
@@ -202,6 +286,8 @@ Discard a candidate when any are true:
 - `Davg` dominates the timing/power gain.
 - It improves one small design while materially hurting larger designs.
 - It changes the judge instead of the optimization.
+- It depends on public benchmark names, pre-generated public artifacts, missing
+  metrics, or runtime/parser artifacts.
 
 ## Failure Handling
 
@@ -233,6 +319,8 @@ Score artifact:
   comparing candidates.
 - Do not count runtime rewards caused by missing or malformed metrics as real
   optimization gains.
+- Record artifact results with `status=artifact`, and do not use them as the
+  parent for the next algorithmic candidate.
 
 ## Design Strategy
 
@@ -258,6 +346,50 @@ Good candidate families include:
 - Power recovery after timing repair.
 - Runtime-aware pruning of low-value repair attempts.
 - Physical-awareness that improves timing without moving many cells.
+
+Research-informed candidate families from
+`sample_algorithm_discovery_flow_and_resources/resources.md` should be translated
+into small OpenROAD experiments before implementation:
+
+- Sensitivity-guided sizing: prioritize cells or paths whose sizing is likely to
+  improve TNS per power or displacement cost.
+- Lagrangian-inspired sizing priority: rank timing repair moves by slack benefit
+  versus power and legality penalties.
+- Selective buffering: add or prune buffering only where fanout, slew, or path
+  criticality predicts score gain.
+- Slew-first repair: apply only when measured slew penalty is a dominant score
+  limiter.
+- Power recovery after timing repair: downsize or swap cells only after timing
+  gains are protected.
+- Runtime-aware pruning: skip low-value repair attempts on large designs when
+  runtime is becoming a score risk.
+- Physical-aware repair: prefer moves with low expected displacement and low
+  congestion risk.
+
+When local candidate ideas are exhausted, repeated candidates plateau, or the
+dominant penalty is not explained by current heuristics, consult both
+`sample_algorithm_discovery_flow_and_resources/resources.md` and additional
+external papers on timing optimization, gate sizing, buffering, placement,
+physical-aware synthesis, and EDA algorithm discovery. Use papers as sources of
+next-candidate proposals, not as authority to add large systems. Extract the
+smallest testable mechanism, for example a priority score, threshold rule,
+candidate pruning rule, pass ordering change, or repair acceptance criterion.
+
+Before implementing a paper-inspired idea, reduce it to:
+
+```text
+paper_idea: <paper or concept>
+contest_translation: <small OpenROAD behavior change>
+expected_score_driver: <SPPA|PERC|R|Davg|Poverflow>
+main_risk: <validity|overflow|runtime|displacement|power|overfit>
+first_test: <sanity design and metric to inspect>
+```
+
+Discard paper-inspired ideas that require unavailable training data, hidden
+benchmark labels, broad infrastructure, large ML models, non-judge-visible
+flows, or benchmark-name-specific tuning. Prefer ideas that can be implemented
+as deterministic, feature-driven heuristics inside the existing OpenROAD timing
+optimization flow.
 
 Candidate types:
 
@@ -286,16 +418,36 @@ Status values:
 - `keep`: candidate becomes the new best.
 - `discard`: candidate ran but did not improve enough.
 - `crash`: build or evaluation failed.
+- `testing`: partial evidence exists, but the candidate is not yet proven by a
+  full valid run.
+- `artifact`: apparent score gain is caused by evaluation, parser, runtime, or
+  setup artifacts and must not become the best candidate.
 
-The description should say what changed and why it was tried. Keep it short and
-specific, for example:
+The description should say what changed, why it was tried, and which score
+driver or penalty dominated the result. Keep it short and specific, for example:
 
 ```text
 limit repair_timing buffer insertion to worst negative slack endpoints
 ```
 
 Keep detailed logs under a candidate result directory when useful, but the TSV
-must be enough to reconstruct the experiment history.
+must be enough to reconstruct the experiment history. A single-design sanity
+result is evidence, not a best-candidate decision. Prefer full five-design rows
+for keep/discard decisions.
+
+## Current Best and Next Move
+
+At the start of each iteration, identify:
+
+- current best kept commit or candidate;
+- best full five-design `avg_sfinal`;
+- worst design by `Sfinal`;
+- dominant penalty on the worst design;
+- last discarded or artifact idea, so it is not repeated blindly.
+
+If no kept candidate exists, use the current clean OpenROAD baseline as the
+starting point and create a fresh `contest_results.tsv` header before recording
+the first experiment.
 
 ## Baseline Sanity References
 
