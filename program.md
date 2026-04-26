@@ -1,8 +1,18 @@
 # MLCAD26 Contest Agent Program
 
+## Local Evaluator Compatibility Patch
+
+Before running experiments, keep the local compatibility fix in
+`evaluation/compute_score.py`: `load_equiv_cells()` currently returns only
+`equiv_groups`, so `calc_avg_displacement()` must assign that single return
+value directly. This restores the scorer after the upstream validity-check
+refactor; do not otherwise modify the judge, parser, validity checker,
+technology files, or benchmarks.
+
 This file is the operating program for an autonomous agent working in this
-repository. The goal is to discover and keep OpenROAD timing-optimization
-changes that maximize the MLCAD26 contest score.
+repository. The goal is to discover and keep adaptive timing-optimization
+strategies that maximize the MLCAD26 contest score while remaining valid on
+public and hidden benchmarks.
 
 Read `AGENTS.md`, `README.md`, and `docs/` before making changes. Follow the
 repository-specific scoring and validity rules, not generic ML training
@@ -11,7 +21,10 @@ templates.
 ## Goal
 
 Win the contest by producing the highest valid score on the public benchmarks
-and by avoiding changes that overfit one design while harming the others.
+without overfitting those public designs or harming hidden-benchmark robustness.
+The target is not just a slightly different fixed OpenROAD heuristic; it is a
+feature-driven optimization policy that can adapt repair aggressiveness, pass
+ordering, or thresholds to each design's measured characteristics.
 
 The metric to maximize is `Sfinal` from `evaluation/compute_score.py`:
 
@@ -28,9 +41,15 @@ modifying the evaluation harness.
 Allowed primary targets:
 
 - `OpenROAD/src/rsz/` and closely related OpenROAD timing optimization code.
-- Small helper scripts under contestant-created working directories, if needed.
+- Contestant-owned orchestration and analysis scripts under contestant-created
+  working directories, if needed.
 - `evaluation/<design>/design_setup.tcl` only when pointing evaluation at a
   contestant-generated DEF/netlist.
+
+Good changes may still be small, but they should test a real contest-relevant
+algorithmic idea. Prefer adaptive behavior based on design features such as TNS
+magnitude, slew violation count, endpoint distribution, cell count, power
+profile, congestion risk, or runtime risk.
 
 Do not modify:
 
@@ -44,6 +63,11 @@ Do not modify:
 If a candidate requires changing the score script, parser, technology files, or
 benchmark inputs, discard the idea. The contest score must come from a real
 optimization result, not from changing the judge.
+
+Do not hardcode public benchmark names as the strategy. A branch like
+`if design_name == "ariane"` is overfit and unlikely to survive hidden
+benchmarks. A branch like "if the design has large TNS magnitude and many slew
+violations, run a more aggressive slew-first repair policy" is acceptable.
 
 ## Setup
 
@@ -109,6 +133,10 @@ python3 def_validity_check.py \
   --post_opt ../<design>_evaluation
 ```
 
+`eval.sh` does not prove validity by itself. It runs OpenROAD, parses metrics,
+and computes score. Treat the explicit validity check as a required keep gate
+for any candidate that might be retained.
+
 ## Candidate Loop
 
 Loop until manually stopped:
@@ -119,10 +147,11 @@ Loop until manually stopped:
 4. Build OpenROAD.
 5. Run a fast sanity evaluation on `aes_cipher_top` or `jpeg_encoder`.
 6. If sanity passes, run all five public designs.
-7. Record every result in `contest_results.tsv`.
-8. Keep the candidate only if it improves the score profile without invalidating
+7. Run explicit validity checks for every evaluated design before keeping.
+8. Record every result in `contest_results.tsv`.
+9. Keep the candidate only if it improves the score profile without invalidating
    the result.
-9. Discard or revert candidates that fail, regress broadly, or depend on
+10. Discard or revert candidates that fail, regress broadly, or depend on
    evaluation-harness changes.
 
 Do not combine multiple unrelated ideas in one candidate. If a run improves, the
@@ -141,10 +170,13 @@ Keep a candidate when all are true:
 
 Prefer candidates that:
 
-- Improve TNS and WNS on `ariane` and `nvdla_c`, where baseline timing and slew
-  penalties are significant.
+- Improve score-driving timing metrics, especially TNS, on difficult designs.
+  Use WNS as a diagnostic signal, not as the primary objective.
 - Preserve zero electrical violations on `aes_cipher_top`, `jpeg_encoder`, and
   `nvdla_p`.
+- Reduce existing slew, capacitance, or fanout violations where present. `PERC`
+  is computed relative to baseline, so reducing baseline violations can improve
+  final score.
 - Reduce power without trading away more timing score than it gains.
 - Keep runtime close to baseline.
 - Minimize `Davg`; placement movement is directly subtracted from score.
@@ -196,14 +228,26 @@ the full benchmark set.
 Good candidate families include:
 
 - Design-aware gate sizing thresholds.
+- Feature-driven policy selection from measured timing, electrical, power, and
+  design-size signals.
+- Adaptive pass scheduling, such as changing repair order or iteration limits
+  based on the current violation profile.
 - More selective buffering or repair moves.
 - Slew-focused repair for designs with existing slew penalty.
 - Power recovery after timing repair.
 - Runtime-aware pruning of low-value repair attempts.
 - Physical-awareness that improves timing without moving many cells.
 
+Candidate types:
+
+- Surgical candidates: one local OpenROAD resizer heuristic change that tests a
+  narrow idea.
+- Adaptive candidates: a policy layer or meta-heuristic that chooses thresholds,
+  pass order, repair aggressiveness, or pruning rules from design metrics.
+
 Avoid broad refactors unless a narrow experiment has shown the direction is
-worth pursuing.
+worth pursuing. A useful adaptive candidate should still be explainable and
+revertible.
 
 ## Result Logging
 
