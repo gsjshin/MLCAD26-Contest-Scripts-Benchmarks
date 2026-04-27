@@ -93,11 +93,19 @@ changes, or benchmark-specific artifacts.
 
 ## Setup
 
-Work on a dedicated experiment branch, for example:
+Keep a stable best-known branch, and start every candidate from the current best
+kept commit. Use one branch per candidate so that failed experiments can be
+deleted without ambiguity:
 
 ```bash
-git checkout -b contest/mlcad26-<tag>
+git checkout <current-best-branch-or-commit>
+git checkout -b contest/candNN-<short-name>
 ```
+
+Do not begin a new candidate with a dirty worktree. If `git status --short` is
+not clean, either commit the current kept candidate, record and discard the
+failed candidate, or move untracked evidence into the candidate's
+`contest_runs/<candidate>/` directory before creating the next branch.
 
 Initialize an untracked result log:
 
@@ -130,9 +138,9 @@ for this contest:
 5. Run a fast sanity evaluation.
 6. Run the full public benchmark set only after the sanity run is complete.
 7. Run explicit validity checks for every evaluated design.
-8. Record the score breakdown and dominant penalties.
+8. Record the score breakdown, dominant penalties, branch name, and commit.
 9. Keep, discard, or mark the result as an artifact.
-10. Feed that concise result back into the next iteration.
+10. Return to the best kept commit before starting the next candidate.
 
 The minimum source of truth is `contest_results.tsv`. Additional feedback files
 are encouraged when automation is added:
@@ -196,17 +204,19 @@ for any candidate that might be retained.
 Loop until manually stopped:
 
 1. Inspect current git state and the best recorded candidate.
-2. Choose exactly one new algorithmic idea.
-3. Implement the smallest code change that tests that idea.
-4. Build OpenROAD.
-5. Run a fast sanity evaluation on `aes_cipher_top` or `jpeg_encoder`.
-6. If sanity passes, run all five public designs.
-7. Run explicit validity checks for every evaluated design before keeping.
-8. Record every result in `contest_results.tsv`.
-9. Keep the candidate only if it improves the score profile without invalidating
-   the result.
-10. Discard or revert candidates that fail, regress broadly, or depend on
-   evaluation-harness changes.
+2. Confirm the worktree is clean, then create `contest/candNN-<short-name>` from
+   the current best kept commit.
+3. Choose exactly one new algorithmic idea.
+4. Implement the smallest code change that tests that idea.
+5. Build OpenROAD.
+6. Run a fast sanity evaluation on `aes_cipher_top` or `jpeg_encoder`.
+7. If sanity passes, run all five public designs.
+8. Run explicit validity checks for every evaluated design before keeping.
+9. Record every result in `contest_results.tsv`.
+10. If kept, commit the candidate and leave the candidate branch in place. If
+    discarded, record the result, return to the best kept branch, and delete the
+    candidate branch after preserving any useful evidence under
+    `contest_runs/<candidate>/`.
 
 Do not combine multiple unrelated ideas in one candidate. If a run improves, the
 next candidate should build on the best kept commit. If it regresses, return to
@@ -233,9 +243,9 @@ five-design run.
 
 ## Candidate Selection Discipline
 
-Start every new candidate from the current best kept commit, unless the result
-log explicitly says a different baseline is being tested. Do not stack a new
-idea on top of a discarded or artifact candidate.
+Start every new candidate branch from the current best kept commit, unless the
+result log explicitly says a different baseline is being tested. Do not stack a
+new idea on top of a discarded or artifact candidate.
 
 Choose candidates by reading the current worst design and dominant penalty first:
 
@@ -254,6 +264,8 @@ properties that can apply to hidden benchmarks.
 
 Keep a candidate when all are true:
 
+- The candidate branch has a commit containing the actual kept code or
+  judge-visible generation flow.
 - The result is valid for every evaluated design.
 - `max_gr_overflow` and `total_gr_overflow` remain zero.
 - No benchmark, ASAP7, parser, scorer, or validity checker file was modified.
@@ -288,6 +300,11 @@ Discard a candidate when any are true:
 - It changes the judge instead of the optimization.
 - It depends on public benchmark names, pre-generated public artifacts, missing
   metrics, or runtime/parser artifacts.
+
+For a discarded candidate, first record the result in `contest_results.tsv`.
+Then switch back to the current best kept branch and delete the candidate branch.
+Do not delete `contest_runs/<candidate>/` evidence unless the user explicitly
+asks for cleanup.
 
 ## Failure Handling
 
@@ -415,13 +432,20 @@ commit	candidate	designs_run	avg_sfinal	min_sfinal	best_design	worst_design	vali
 
 Status values:
 
-- `keep`: candidate becomes the new best.
-- `discard`: candidate ran but did not improve enough.
+- `keep`: candidate commit becomes the new best; keep the candidate branch.
+- `discard`: candidate ran but did not improve enough; delete the candidate
+  branch after recording the result.
 - `crash`: build or evaluation failed.
 - `testing`: partial evidence exists, but the candidate is not yet proven by a
   full valid run.
 - `artifact`: apparent score gain is caused by evaluation, parser, runtime, or
   setup artifacts and must not become the best candidate.
+
+For kept candidates, the `commit` column must be the real candidate commit hash.
+For discarded candidates, record the evaluated candidate branch HEAD if it was
+committed; otherwise use `uncommitted:<branch-name>` so the row is not mistaken
+for a preserved Git snapshot. Do not reuse the parent best commit hash for a
+different candidate result.
 
 The description should say what changed, why it was tried, and which score
 driver or penalty dominated the result. Keep it short and specific, for example:
