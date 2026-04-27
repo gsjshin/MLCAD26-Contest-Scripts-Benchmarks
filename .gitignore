@@ -1,2 +1,4 @@
+evaluation/*_evaluation/
 evaluation/*_baseline_evaluation/
+evaluation/*_cand*/
 evaluation/validity_check/__pycache__/

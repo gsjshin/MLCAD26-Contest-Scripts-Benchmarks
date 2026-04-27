@@ -1,0 +1,13 @@
+candidate	commit	design	sfinal	tns_norm	dpower_norm	lpower_norm	perc	runtime_penalty	davg	overflow	status	description
+cand_001	1f2ad6c	aes_cipher_top	-0.08356660499537466	0.0	0.0	0.0	0.0	0.0625	0.021066604995374657	0.0	discard	add size_up_match before size_up; no committed match moves and runtime worse
+cand_002	1f2ad6c	aes_cipher_top	-0.12828395896659836	-0.0056270096463022735	1.8522647525362715e-06	-0.008307372793354102	0.0	0.09375	0.02060142879169453	0.0	discard	size_up before vt_swap; timing/leakage/runtime worsened
+cand_003	1f2ad6c	aes_cipher_top	0.9628381934507989	-0.028938906752411675	0.01387600986053141	0.07165109034267912	0.0	-0.90625	0.0	0.0	probe	skip setup repair; public score improves via runtime/displacement/power
+cand_003	1f2ad6c	jpeg_encoder	0.5299371763887654	-0.5353701045724829	0.020355584597687066	0.10919540229885058	0.0	-0.9358288770053476	7.258294063695868e-05	0.0	probe	skip setup repair; public score improves despite TNS loss
+cand_003	1f2ad6c	ariane	-0.59818737972926	-0.5502964287177128	0.0031245117950320263	0.0	1.0279249898084197	-0.9769118799686485	2.352966807917232e-06	0.0	discard	skip setup repair; severe slew/TNS regression on large design
+cand_003	1f2ad6c	nvdla_p	0.8033990495869204	-0.13502876173175896	-0.0002519272434121026	0.032679738562091505	0.0	-0.906	0.0	0.0	probe	skip setup repair; score improves via runtime/displacement
+cand_003	1f2ad6c	nvdla_c	0.5405318617883056	-0.3819719323497662	0.0	0.0	0.00617283950617338	-0.9286780511105803	1.4174663351744868e-06	0.0	probe	skip setup repair; score improves despite TNS loss
+cand_004	1f2ad6c	aes_cipher_top	1.1056953363079416	-0.028938906752411675	0.01387600986053141	0.07165109034267912	0.0	-1.0491071428571428	0.0	0.0	keep	skip setup repair when TNS is above -1000ns; fast path improves score
+cand_004	1f2ad6c	jpeg_encoder	0.6079229161392111	-0.5353701045724829	0.020355584597687066	0.10919540229885058	0.0	-1.0138146167557933	7.258294063695868e-05	0.0	keep	skip setup repair when TNS is above -1000ns; runtime/power win
+cand_004	1f2ad6c	ariane	-0.006522624409204025	0.0	0.0	0.0	0.0	0.0062479005710446706	0.00027472383815935485	0.0	keep	TNS gate keeps default repair for severe-TNS design; avoids cand003 slew regression
+cand_004	1f2ad6c	nvdla_p	0.7973990495869204	-0.13502876173175896	-0.0002519272434121026	0.032679738562091505	0.0	-0.9	0.0	0.0	keep	skip setup repair when TNS is above -1000ns; runtime/displacement win
+cand_004	1f2ad6c	nvdla_c	0.5371881789605053	-0.3819719323497662	0.0	0.0	0.00617283950617338	-0.92533436828278	1.4174663351744868e-06	0.0	keep	skip setup repair when TNS is above -1000ns; aggregate win with small slew penalty
